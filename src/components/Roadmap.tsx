@@ -1,18 +1,19 @@
 import { CheckCircle2, Circle, Flag, SlidersHorizontal } from 'lucide-react'
 import type { Game, RoadmapPhase } from '../types'
 import { avgClear, avgDuration, avgMicro, winRate } from '../lib/stats'
-import { fmtClear, phaseCalendarRange } from '../lib/utils'
+import { fmtClear, isFillGame, phaseCalendarRange } from '../lib/utils'
 
 function evalPhaseKpi(
   phase: RoadmapPhase,
   sortedGames: Game[],
 ): { label: string; value: string; targetText: string; ok: boolean | null } | null {
   const last20 = sortedGames.slice(-20)
+  const last20Jng = sortedGames.filter((g) => !isFillGame(g)).slice(-20)
   switch (phase.kpiType) {
     case 'none':
       return null
     case 'avgClear': {
-      const c = avgClear(last20)
+      const c = avgClear(last20Jng)
       return {
         label: 'Śr. clear (20g)',
         value: fmtClear(c),
@@ -21,12 +22,12 @@ function evalPhaseKpi(
       }
     }
     case 'greedyInvades': {
-      const greedy = last20.filter((x) => x.deathTags.includes('Greedy invade')).length
+      const greedy = last20Jng.filter((x) => x.deathTags.includes('Greedy invade')).length
       return {
         label: 'Greedy invade (20g)',
         value: `${greedy}×`,
         targetText: `≤ ${phase.kpiTarget}×`,
-        ok: last20.length ? greedy <= phase.kpiTarget : null,
+        ok: last20Jng.length ? greedy <= phase.kpiTarget : null,
       }
     }
     case 'avgWinDuration': {
@@ -49,7 +50,7 @@ function evalPhaseKpi(
       }
     }
     case 'avgMicro': {
-      const m = avgMicro(last20, 20)
+      const m = avgMicro(last20Jng, 20)
       return {
         label: 'Śr. mikro-cel (20g)',
         value: m == null ? '—' : `${m.toFixed(1)}/5`,

@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Download, Pencil } from 'lucide-react'
 import type { Champion, Game, Result } from '../types'
 import { CHAMPIONS } from '../types'
 import { byDateDesc, record, winRate } from '../lib/stats'
-import { CHAMP_BG, fmtClear, fmtDateTime, fmtLp } from '../lib/utils'
+import { CHAMP_BG, ROLE_SHORT, championDisplay, fmtClear, fmtDateTime, fmtLp, gameRole, isFillGame } from '../lib/utils'
 
 const MENTAL_TEXT: Record<Game['mental'], string> = {
   Skupiony: 'text-emerald-400',
@@ -20,6 +20,7 @@ interface Props {
 
 export function GameHistory({ games, onEdit, onExportCsv }: Props) {
   const [champ, setChamp] = useState<Champion | 'all'>('all')
+  const [roleFilter, setRoleFilter] = useState<'all' | 'jungle' | 'fill'>('all')
   const [res, setRes] = useState<Result | 'all'>('all')
   const [q, setQ] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
@@ -29,8 +30,17 @@ export function GameHistory({ games, onEdit, onExportCsv }: Props) {
       [...games]
         .sort(byDateDesc)
         .filter((g) => (champ === 'all' || g.champion === champ) && (res === 'all' || g.result === res))
-        .filter((g) => !q.trim() || g.enemyJungler.toLowerCase().includes(q.trim().toLowerCase())),
-    [games, champ, res, q],
+        .filter((g) => (roleFilter === 'all' ? true : roleFilter === 'fill' ? isFillGame(g) : !isFillGame(g)))
+        .filter((g) => {
+          const needle = q.trim().toLowerCase()
+          if (!needle) return true
+          return (
+            g.enemyJungler.toLowerCase().includes(needle) ||
+            championDisplay(g).toLowerCase().includes(needle) ||
+            gameRole(g).toLowerCase().includes(needle)
+          )
+        }),
+    [games, champ, roleFilter, res, q],
   )
   const r = record(rows)
   const wr = winRate(rows)
@@ -47,6 +57,29 @@ export function GameHistory({ games, onEdit, onExportCsv }: Props) {
               className={`rounded-md px-2.5 py-1 text-xs font-medium ${champ === c ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}`}
             >
               {c === 'all' ? 'Wszyscy' : c}
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-1 rounded-lg bg-zinc-950 p-1">
+          {(
+            [
+              ['all', 'Wszystkie'],
+              ['jungle', 'Jungle'],
+              ['fill', 'Fill'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => setRoleFilter(id)}
+              className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                roleFilter === id
+                  ? id === 'fill'
+                    ? 'bg-violet-500/20 text-violet-300'
+                    : 'bg-zinc-800 text-zinc-100'
+                  : 'text-zinc-500 hover:text-zinc-300'
+              }`}
+            >
+              {label}
             </button>
           ))}
         </div>
@@ -69,7 +102,7 @@ export function GameHistory({ games, onEdit, onExportCsv }: Props) {
             </button>
           ))}
         </div>
-        <input className="input w-40 py-1 text-xs" placeholder="Szukaj junglera…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input w-44 py-1 text-xs" placeholder="Szukaj przeciwnika / roli…" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="ml-auto flex items-center gap-3 text-xs text-zinc-500">
           <span>
             {rows.length} gier · {r.w}W {r.l}L · <span className="font-mono">{wr == null ? '—' : `${wr.toFixed(0)}%`}</span>
@@ -86,8 +119,8 @@ export function GameHistory({ games, onEdit, onExportCsv }: Props) {
             <tr className="text-left text-[11px] uppercase tracking-wider text-zinc-500">
               <th className="w-8 px-3 py-2" />
               <th className="px-3 py-2 font-semibold">Data</th>
-              <th className="px-3 py-2 font-semibold">Champion</th>
-              <th className="px-3 py-2 font-semibold">vs Jungler</th>
+              <th className="px-3 py-2 font-semibold">Champion / Rola</th>
+              <th className="px-3 py-2 font-semibold">Przeciwnik</th>
               <th className="px-3 py-2 font-semibold">Wynik</th>
               <th className="px-3 py-2 text-right font-semibold">LP</th>
               <th className="px-3 py-2 text-right font-semibold">1. clear</th>
@@ -117,7 +150,16 @@ export function GameHistory({ games, onEdit, onExportCsv }: Props) {
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-zinc-400">{fmtDateTime(g.date)}</td>
                     <td className="px-3 py-2.5">
-                      <span className={`rounded border px-1.5 py-0.5 text-xs font-medium ${CHAMP_BG[g.champion]}`}>{g.champion}</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className={`rounded border px-1.5 py-0.5 text-xs font-medium ${CHAMP_BG[g.champion]}`}>
+                          {championDisplay(g)}
+                        </span>
+                        {isFillGame(g) && (
+                          <span className="rounded border border-violet-500/40 bg-violet-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-violet-300">
+                            FILL · {ROLE_SHORT[gameRole(g)]}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-3 py-2.5 text-zinc-200">{g.enemyJungler}</td>
                     <td className={`px-3 py-2.5 font-bold ${g.result === 'W' ? 'text-emerald-400' : 'text-rose-400'}`}>{g.result}</td>
@@ -147,6 +189,12 @@ export function GameHistory({ games, onEdit, onExportCsv }: Props) {
                           <Note title="Wniosek na kolejną grę" text={g.takeaway} accent />
                         </div>
                         <div className="mt-3 flex items-center gap-3 text-xs text-zinc-500">
+                          <span>
+                            Rola:{' '}
+                            <span className={isFillGame(g) ? 'font-medium text-violet-300' : 'text-zinc-300'}>
+                              {isFillGame(g) ? `Fill (${gameRole(g)})` : 'Jungle'}
+                            </span>
+                          </span>
                           <span>Czas gry: <span className="font-mono text-zinc-300">{fmtClear(g.duration)}</span></span>
                           {g.isMock && <span className="rounded bg-zinc-800 px-1.5 py-0.5">dane przykładowe</span>}
                           <button

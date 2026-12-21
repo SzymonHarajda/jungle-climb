@@ -1,7 +1,7 @@
 import { AlertOctagon, Layers, Plus, RotateCcw } from 'lucide-react'
 import type { Game } from '../types'
 import { tiltGuard } from '../lib/stats'
-import { CHAMP_TEXT, fmtLp } from '../lib/utils'
+import { CHAMP_TEXT, ROLE_SHORT, championDisplay, fmtLp, gameRole, isFillGame } from '../lib/utils'
 
 interface Props {
   blockGames: Game[]
@@ -66,8 +66,14 @@ export function SessionManager({ blockGames, startedAt, onNewBlock, onLog }: Pro
                   <div className={`text-sm font-bold ${g.result === 'W' ? 'text-emerald-400' : 'text-rose-400'}`}>
                     {g.result} <span className="font-mono text-xs">{fmtLp(g.lpChange)}</span>
                   </div>
-                  <div className={`truncate text-[11px] ${CHAMP_TEXT[g.champion]}`}>{g.champion}</div>
-                  <div className="truncate text-[10px] text-zinc-500">{g.mental}</div>
+                  <div className={`truncate text-[11px] ${CHAMP_TEXT[g.champion]}`}>{championDisplay(g)}</div>
+                  <div className="truncate text-[10px] text-zinc-500">
+                    {isFillGame(g) ? (
+                      <span className="font-mono text-violet-300">FILL · {ROLE_SHORT[gameRole(g)]}</span>
+                    ) : (
+                      g.mental
+                    )}
+                  </div>
                 </>
               ) : (
                 <div className="py-2 text-xs text-zinc-600">Gra {i + 1}</div>

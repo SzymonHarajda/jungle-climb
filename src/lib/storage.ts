@@ -1,6 +1,7 @@
-import type { AppState, Game, GistConfig, RoadmapPhase } from '../types'
+import type { AppState, Game, GistConfig, RoadmapPhase, Role } from '../types'
+import { ROLES } from '../types'
 import { createDefaultPhases, createDefaultState } from './mock'
-import { DEFAULT_GM_THRESHOLD_LP, fmtClear, uid } from './utils'
+import { DEFAULT_GM_THRESHOLD_LP, championDisplay, fmtClear, gameRole, uid } from './utils'
 
 const KEY = 'jungle-climb:v1'
 const GIST_CONFIG_KEY = 'jungle-climb:gist-config'
@@ -96,6 +97,8 @@ export function normalize(input: unknown): AppState {
       mental: 'Neutralny',
       blockId: 'imported',
       ...g,
+      role: g.role && ROLES.includes(g.role as Role) ? g.role : 'Jungle',
+      customChampion: typeof g.customChampion === 'string' ? g.customChampion : '',
     })) as Game[],
   }
 }
@@ -130,8 +133,9 @@ const csvCell = (v: unknown) => {
 export function exportCsv(games: Game[]) {
   const head = [
     'Data',
+    'Rola',
     'Champion',
-    'Przeciwny Jungler',
+    'Przeciwnik',
     'Wynik',
     'LP',
     'Pierwszy clear',
@@ -148,7 +152,8 @@ export function exportCsv(games: Game[]) {
     .map((g) =>
       [
         new Date(g.date).toLocaleString('pl-PL'),
-        g.champion,
+        gameRole(g),
+        championDisplay(g),
         g.enemyJungler,
         g.result,
         g.lpChange,

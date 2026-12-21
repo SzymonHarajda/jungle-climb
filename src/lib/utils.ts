@@ -1,4 +1,4 @@
-import type { Champion, Rank } from '../types'
+import type { Champion, Game, Rank, Role } from '../types'
 import { DIVISIONS, TIERS } from '../types'
 
 export const uid = () =>
@@ -112,3 +112,16 @@ export const CHAMP_BG: Record<Champion, string> = {
   Nidalee: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300',
   Inny: 'bg-violet-500/10 border-violet-500/30 text-violet-300',
 }
+
+export const ROLE_SHORT: Record<Role, string> = {
+  Jungle: 'JNG',
+  Top: 'TOP',
+  Mid: 'MID',
+  ADC: 'ADC',
+  Support: 'SUP',
+}
+
+export const gameRole = (g: Pick<Game, 'role'>): Role => g.role ?? 'Jungle'
+export const isFillGame = (g: Pick<Game, 'role'>): boolean => gameRole(g) !== 'Jungle'
+export const championDisplay = (g: Pick<Game, 'champion' | 'customChampion'>): string =>
+  g.champion === 'Inny' && g.customChampion?.trim() ? g.customChampion.trim() : g.champion

@@ -5,6 +5,7 @@ import { useAppState } from './hooks/useAppState'
 import { useGistSync } from './hooks/useGistSync'
 import { byDateDesc, currentStreak } from './lib/stats'
 import { exportCsv } from './lib/storage'
+import { isFillGame } from './lib/utils'
 import { Header } from './components/Header'
 import { SyncBadge } from './components/SyncBadge'
 import { WeeklyGoalBanner } from './components/WeeklyGoalBanner'
@@ -31,7 +32,10 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('dashboard')
   const [logger, setLogger] = useState<{ open: boolean; game: Game | null }>({ open: false, game: null })
 
-  const lastChampion = useMemo(() => [...state.games].sort(byDateDesc)[0]?.champion ?? 'Rengar', [state.games])
+  const lastChampion = useMemo(
+    () => [...state.games].filter((g) => !isFillGame(g)).sort(byDateDesc)[0]?.champion ?? 'Rengar',
+    [state.games],
+  )
   const clearTarget = useMemo(
     () => state.phases.find((p) => p.kpiType === 'avgClear')?.kpiTarget ?? 200,
     [state.phases],

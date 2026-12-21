@@ -1,6 +1,9 @@
 export const CHAMPIONS = ['Rengar', 'Nidalee', 'Inny'] as const
 export type Champion = (typeof CHAMPIONS)[number]
 
+export const ROLES = ['Jungle', 'Top', 'Mid', 'ADC', 'Support'] as const
+export type Role = (typeof ROLES)[number]
+
 export const MENTAL_STATES = ['Skupiony', 'Neutralny', 'Zmęczony', 'Tilt'] as const
 export type Mental = (typeof MENTAL_STATES)[number]
 
@@ -19,7 +22,11 @@ export interface Game {
   id: string
   /** ISO timestamp */
   date: string
+  /** Rola w grze — domyślnie 'Jungle'; inne wartości oznaczają grę Fill (off-role) */
+  role?: Role
   champion: Champion
+  /** Opcjonalna nazwa championa gdy wybrano 'Inny' (np. Nautilus, Ornn) */
+  customChampion?: string
   enemyJungler: string
   result: Result
   lpChange: number

@@ -15,7 +15,7 @@ import { Activity, Gauge, Swords, Target, Timer } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Game, Rank } from '../types'
 import { avgClear, avgMicro, lpSeries, mistakeCounts, record, winRate } from '../lib/stats'
-import { CHAMP_COLOR, fmtClear, rankLabel, scoreToRank, shortRank } from '../lib/utils'
+import { CHAMP_COLOR, ROLE_SHORT, fmtClear, fmtLp, isFillGame, rankLabel, scoreToRank, shortRank } from '../lib/utils'
 
 const fmtPct = (v: number | null) => (v == null ? '—' : `${v.toFixed(0)}%`)
 const wrColor = (v: number | null) =>
@@ -66,11 +66,15 @@ export function Dashboard({
   gmThresholdLp: number
   clearTarget?: number
 }) {
-  const rengar = games.filter((g) => g.champion === 'Rengar')
-  const nidalee = games.filter((g) => g.champion === 'Nidalee')
+  const jungleGames = games.filter((g) => !isFillGame(g))
+  const fillGames = games.filter((g) => isFillGame(g))
+  const rengar = jungleGames.filter((g) => g.champion === 'Rengar')
+  const nidalee = jungleGames.filter((g) => g.champion === 'Nidalee')
   const all = record(games)
-  const micro = avgMicro(games, 10)
-  const clear = avgClear(games)
+  const fillRec = record(fillGames)
+  const fillLp = fillGames.reduce((s, g) => s + g.lpChange, 0)
+  const micro = avgMicro(jungleGames, 10)
+  const clear = avgClear(jungleGames)
   const series = lpSeries(games, rank, gmThresholdLp)
   const mistakes = mistakeCounts(games)
 
@@ -88,7 +92,11 @@ export function Dashboard({
           label="Winrate ogólny"
           value={fmtPct(winRate(games))}
           valueClass={wrColor(winRate(games))}
-          sub={`${all.w}W ${all.l}L · ${games.length} gier`}
+          sub={
+            fillGames.length > 0
+              ? `${all.w}W ${all.l}L · w tym ${fillGames.length} fill (${fillRec.w}W ${fillRec.l}L, ${fmtLp(fillLp)} LP)`
+              : `${all.w}W ${all.l}L · ${games.length} gier`
+          }
           accent="#38bdf8"
         />
         <Kpi
@@ -158,7 +166,9 @@ export function Dashboard({
                     formatter={(v) => [rankLabel(scoreToRank(Number(v), gmThresholdLp)), 'Ranga']}
                     labelFormatter={(l, p) => {
                       const d = p?.[0]?.payload as (typeof series)[number] | undefined
-                      return d?.champion ? `${l} · ${d.champion} vs ${d.enemy} (${d.result})` : String(l)
+                      if (!d?.champion) return String(l)
+                      const fillTag = d.role && d.role !== 'Jungle' ? ` [Fill: ${ROLE_SHORT[d.role]}]` : ''
+                      return `${l} · ${d.champion}${fillTag} vs ${d.enemy} (${d.result})`
                     }}
                   />
                   <Line

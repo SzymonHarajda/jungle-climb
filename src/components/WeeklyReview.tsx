@@ -13,7 +13,8 @@ import {
   topMistake,
   winRate,
 } from '../lib/stats'
-import { fmtClear, fmtDate, fmtLp } from '../lib/utils'
+import { fmtClear, fmtDate, fmtLp, isFillGame } from '../lib/utils'
+import { ALL_CHAMPIONS } from '../lib/champions'
 
 interface Props {
   games: Game[]
@@ -27,14 +28,18 @@ const ytId = (url: string) => url.match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w
 export function WeeklyReview({ games, study, onAddStudy, onDeleteStudy }: Props) {
   const [n, setN] = useState<15 | 20>(20)
   const sample = [...games].sort(byDateDesc).slice(0, n)
+  const jungleSample = sample.filter((g) => !isFillGame(g))
+  const fillSample = sample.filter((g) => isFillGame(g))
+  const fillRec = record(fillSample)
+  const fillLp = fillSample.reduce((s, g) => s + g.lpChange, 0)
   const r = record(sample)
   const wr = winRate(sample)
   const mistake = topMistake(sample)
-  const worstList = matchups(sample)
+  const worstList = matchups(jungleSample)
     .filter((m) => m.l > 0)
     .sort((a, b) => a.wr - b.wr || b.l - a.l || a.lp - b.lp)
   const worst = worstList[0] ?? null
-  const best = bestMatchup(sample)
+  const best = bestMatchup(jungleSample)
   const net = sample.reduce((s, g) => s + g.lpChange, 0)
   const mental = mentalDistribution(sample)
   const takeaways = sample.filter((g) => g.takeaway).slice(0, 5)
@@ -92,8 +97,11 @@ export function WeeklyReview({ games, study, onAddStudy, onDeleteStudy }: Props)
             <div className="mt-4 grid gap-4 lg:grid-cols-3">
               <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-4">
                 <div className="label mb-2">Jungle metryki</div>
-                <Row k="Śr. 1. clear" v={fmtClear(avgClear(sample))} />
-                <Row k="Śr. mikro-cel" v={avgMicro(sample, n)?.toFixed(1) ?? '—'} />
+                <Row k="Śr. 1. clear" v={fmtClear(avgClear(jungleSample))} />
+                <Row k="Śr. mikro-cel" v={avgMicro(jungleSample, n)?.toFixed(1) ?? '—'} />
+                {fillSample.length > 0 && (
+                  <Row k="Gry fill" v={`${fillSample.length} (${fillRec.w}W-${fillRec.l}L · ${fmtLp(fillLp)})`} />
+                )}
                 <div className="label mb-2 mt-4">Stan mentalny</div>
                 <div className="flex h-2 overflow-hidden rounded-full bg-zinc-800">
                   {(
@@ -117,9 +125,9 @@ export function WeeklyReview({ games, study, onAddStudy, onDeleteStudy }: Props)
               </div>
 
               <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-4">
-                <div className="label mb-2">Matchupy (WR rosnąco)</div>
+                <div className="label mb-2">Matchupy Jungle (WR rosnąco)</div>
                 <div className="space-y-1.5">
-                  {matchups(sample)
+                  {matchups(jungleSample)
                     .sort((a, b) => a.wr - b.wr || b.games - a.games)
                     .slice(0, 6)
                     .map((m) => (
@@ -258,7 +266,12 @@ function StudySession({
       <div className="grid gap-2 md:grid-cols-12">
         <input className="input md:col-span-4" placeholder="Link YouTube (https://youtu.be/…)" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
         <input className="input md:col-span-3" placeholder="Tytuł (np. Canyon Nidalee)" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-        <input className="input md:col-span-2" placeholder="Matchup (vs …)" value={form.matchup} onChange={(e) => setForm({ ...form, matchup: e.target.value })} />
+        <input list="study-champions" className="input md:col-span-2" placeholder="Matchup (vs …)" value={form.matchup} onChange={(e) => setForm({ ...form, matchup: e.target.value })} />
+        <datalist id="study-champions">
+          {ALL_CHAMPIONS.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
         <button className="btn-primary md:col-span-3" onClick={add}>
           <Plus className="size-4" /> Dodaj do biblioteki
         </button>

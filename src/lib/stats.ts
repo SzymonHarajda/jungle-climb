@@ -1,7 +1,6 @@
-import type { DeathTag, Game, Mental } from '../types'
+import type { DeathTag, Game, Mental, Rank, Role } from '../types'
 import { DEATH_TAGS } from '../types'
-import { rankToScore } from './utils'
-import type { Rank } from '../types'
+import { championDisplay, gameRole, isFillGame, rankToScore } from './utils'
 
 export const byDateAsc = (a: Game, b: Game) => a.date.localeCompare(b.date)
 export const byDateDesc = (a: Game, b: Game) => b.date.localeCompare(a.date)
@@ -21,7 +20,12 @@ export function avg(nums: number[]): number | null {
 }
 
 export const avgClear = (games: Game[]) =>
-  avg(games.map((g) => g.firstClear).filter((v): v is number => v != null))
+  avg(
+    games
+      .filter((g) => !isFillGame(g))
+      .map((g) => g.firstClear)
+      .filter((v): v is number => v != null),
+  )
 
 export const avgDuration = (games: Game[]) =>
   avg(games.map((g) => g.duration).filter((v): v is number => v != null))
@@ -86,10 +90,28 @@ export function lpSeries(games: Game[], current: Rank, gmThresholdLp?: number) {
   const end = rankToScore(current, gmThresholdLp)
   const net = sorted.reduce((s, g) => s + g.lpChange, 0)
   let score = end - net
-  const pts = [{ idx: 0, label: 'Start', score, result: null as Game['result'] | null, champion: null as Game['champion'] | null, enemy: '' }]
+  const pts = [
+    {
+      idx: 0,
+      label: 'Start',
+      score,
+      result: null as Game['result'] | null,
+      champion: null as string | null,
+      role: null as Role | null,
+      enemy: '',
+    },
+  ]
   sorted.forEach((g, i) => {
     score += g.lpChange
-    pts.push({ idx: i + 1, label: `#${i + 1}`, score, result: g.result, champion: g.champion, enemy: g.enemyJungler })
+    pts.push({
+      idx: i + 1,
+      label: `#${i + 1}`,
+      score,
+      result: g.result,
+      champion: championDisplay(g),
+      role: gameRole(g),
+      enemy: g.enemyJungler,
+    })
   })
   return pts
 }

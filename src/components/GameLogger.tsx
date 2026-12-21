@@ -1,14 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Save, Trash2, X } from 'lucide-react'
-import type { Champion, DeathTag, Game, Mental, Result } from '../types'
-import { CHAMPIONS, DEATH_TAGS, MENTAL_STATES } from '../types'
-import { fmtClear, parseClear, uid } from '../lib/utils'
-
-const JUNGLERS = [
-  'Lee Sin', 'Viego', 'Graves', 'Kindred', 'Kha\u2019Zix', 'Elise', 'Nidalee', 'Rengar', 'Kayn', 'Jarvan IV',
-  'Xin Zhao', 'Vi', 'Hecarim', 'Ekko', 'Diana', 'Bel\u2019Veth', 'Lillia', 'Taliyah', 'Wukong', 'Sejuani',
-  'Zac', 'Maokai', 'Nocturne', 'Master Yi', 'Briar', 'Kayn', 'Rek\u2019Sai', 'Evelynn', 'Shaco', 'Talon',
-]
+import type { Champion, DeathTag, Game, Mental, Result, Role } from '../types'
+import { CHAMPIONS, DEATH_TAGS, MENTAL_STATES, ROLES } from '../types'
+import { ALL_CHAMPIONS } from '../lib/champions'
+import { fmtClear, gameRole, parseClear, uid } from '../lib/utils'
 
 const MENTAL_STYLE: Record<Mental, string> = {
   Skupiony: 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300',
@@ -32,7 +27,9 @@ interface Props {
 }
 
 interface Draft {
+  role: Role
   champion: Champion
+  customChampion: string
   enemyJungler: string
   result: Result | null
   lp: string
@@ -50,7 +47,9 @@ interface Draft {
 const toDraft = (g: Game | null, champ: Champion): Draft =>
   g
     ? {
+        role: gameRole(g),
         champion: g.champion,
+        customChampion: g.customChampion ?? '',
         enemyJungler: g.enemyJungler,
         result: g.result,
         lp: String(g.lpChange),
@@ -65,7 +64,9 @@ const toDraft = (g: Game | null, champ: Champion): Draft =>
         takeaway: g.takeaway,
       }
     : {
+        role: 'Jungle',
         champion: champ,
+        customChampion: '',
         enemyJungler: '',
         result: null,
         lp: '',
@@ -93,7 +94,17 @@ export function GameLogger({ open, initial, lastChampion = 'Rengar', onClose, on
     }
   }, [open, initial, lastChampion])
 
+  const isFill = d.role !== 'Jungle'
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((p) => ({ ...p, [k]: v }))
+
+  const setRole = (nextRole: Role) =>
+    setD((p) => ({
+      ...p,
+      role: nextRole,
+      // Przy przełączeniu z Jungle na Fill domyślnie podpowiedz 'Inny', ale pozwól potem zmienić na Rengar/Nidalee
+      champion: nextRole !== 'Jungle' && p.role === 'Jungle' ? 'Inny' : nextRole === 'Jungle' && p.role !== 'Jungle' && !p.customChampion.trim() ? lastChampion : p.champion,
+      firstClear: nextRole !== 'Jungle' ? '' : p.firstClear,
+    }))
 
   const setResult = (r: Result) =>
     setD((p) => ({
@@ -109,16 +120,25 @@ export function GameLogger({ open, initial, lastChampion = 'Rengar', onClose, on
     if (!d.result) return setErr('Wybierz wynik (W / L).')
     const lp = Number(d.lp.replace('+', ''))
     if (!Number.isFinite(lp)) return setErr('Zmiana LP musi być liczbą (np. +21 / -19).')
-    const fc = parseClear(d.firstClear)
-    if (d.firstClear.trim() && fc == null) return setErr('Czas clearu w formacie m:ss, np. 3:18.')
+    const fc = isFill ? null : parseClear(d.firstClear)
+    if (!isFill && d.firstClear.trim() && fc == null) return setErr('Czas clearu w formacie m:ss, np. 3:18.')
     const du = parseClear(d.duration)
     if (d.duration.trim() && du == null) return setErr('Czas gry w formacie mm:ss, np. 27:40.')
+    const customTrim = d.customChampion.trim()
+    const normalizedChamp: Champion =
+      d.champion === 'Inny' && customTrim.toLowerCase() === 'rengar'
+        ? 'Rengar'
+        : d.champion === 'Inny' && customTrim.toLowerCase() === 'nidalee'
+          ? 'Nidalee'
+          : d.champion
     onSave({
       id: initial?.id ?? uid(),
       date: initial?.date ?? new Date().toISOString(),
       blockId: initial?.blockId ?? '',
       isMock: initial?.isMock,
-      champion: d.champion,
+      role: d.role,
+      champion: normalizedChamp,
+      customChampion: normalizedChamp === 'Inny' ? customTrim : '',
       enemyJungler: d.enemyJungler.trim() || 'Nieznany',
       result: d.result,
       lpChange: Math.round(lp),
@@ -164,6 +184,37 @@ export function GameLogger({ open, initial, lastChampion = 'Rengar', onClose, on
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          {/* Rola (Jungle vs Fill) */}
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="label">Rola</span>
+              {isFill && (
+                <span className="rounded bg-violet-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-violet-300">
+                  Fill / Off-role
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {ROLES.map((r) => {
+                const active = d.role === r
+                const activeCls =
+                  r === 'Jungle'
+                    ? 'border-sky-500/70 bg-sky-500/15 text-sky-200'
+                    : 'border-violet-500/70 bg-violet-500/15 text-violet-200'
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setRole(r)}
+                    className={`chip ${active ? activeCls : 'chip-off'}`}
+                  >
+                    {r}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
           {/* Podstawy */}
           <div className="grid grid-cols-2 gap-4">
             <div className="col-span-2 sm:col-span-1">
@@ -175,20 +226,29 @@ export function GameLogger({ open, initial, lastChampion = 'Rengar', onClose, on
                   </button>
                 ))}
               </div>
+              {d.champion === 'Inny' && (
+                <input
+                  list="all-champions"
+                  className="input mt-2"
+                  placeholder={isFill ? `Wybierz lub wpisz championa (np. Ornn / Nautilus)` : 'Wybierz lub wpisz championa (np. Kha\'Zix)'}
+                  value={d.customChampion}
+                  onChange={(e) => set('customChampion', e.target.value)}
+                />
+              )}
             </div>
             <div className="col-span-2 sm:col-span-1">
-              <div className="label mb-1.5">Przeciwny jungler</div>
+              <div className="label mb-1.5">{isFill ? `Przeciwnik (${d.role})` : 'Przeciwny jungler'}</div>
               <input
                 ref={firstRef}
-                list="junglers"
+                list="all-champions"
                 className="input"
-                placeholder="np. Lee Sin"
+                placeholder={isFill ? `np. matchup na ${d.role}` : 'np. Lee Sin'}
                 value={d.enemyJungler}
                 onChange={(e) => set('enemyJungler', e.target.value)}
               />
-              <datalist id="junglers">
-                {[...new Set(JUNGLERS)].map((j) => (
-                  <option key={j} value={j} />
+              <datalist id="all-champions">
+                {ALL_CHAMPIONS.map((c) => (
+                  <option key={c} value={c} />
                 ))}
               </datalist>
             </div>
@@ -215,18 +275,24 @@ export function GameLogger({ open, initial, lastChampion = 'Rengar', onClose, on
             </div>
           </div>
 
-          {/* Metryki jungle */}
+          {/* Metryki jungle / fill */}
           <div className="grid grid-cols-2 gap-4">
-            <div>
-              <div className="label mb-1.5">Pierwszy clear</div>
-              <input className="input font-mono" placeholder="3:18" value={d.firstClear} onChange={(e) => set('firstClear', e.target.value)} />
-            </div>
+            {!isFill ? (
+              <div>
+                <div className="label mb-1.5">Pierwszy clear</div>
+                <input className="input font-mono" placeholder="3:18" value={d.firstClear} onChange={(e) => set('firstClear', e.target.value)} />
+              </div>
+            ) : (
+              <div className="flex items-center rounded-md border border-violet-900/50 bg-violet-950/20 px-3 py-2 text-xs text-violet-300/90">
+                Gra fill ({d.role}) — liczy się do LP i 3-Blocku, ale nie zaburza średniego clearu ani matchupów Jungle.
+              </div>
+            )}
             <div>
               <div className="label mb-1.5">Czas gry (opc.)</div>
               <input className="input font-mono" placeholder="27:40" value={d.duration} onChange={(e) => set('duration', e.target.value)} />
             </div>
             <div className="col-span-2">
-              <div className="label mb-1.5">Realizacja mikro-celu</div>
+              <div className="label mb-1.5">{isFill ? 'Ocena gry (1–5)' : 'Realizacja mikro-celu'}</div>
               <div className="flex gap-1.5">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button
@@ -260,7 +326,11 @@ export function GameLogger({ open, initial, lastChampion = 'Rengar', onClose, on
               <textarea
                 rows={3}
                 className="input resize-y"
-                placeholder="Pathing, pierwszy gank, gdzie był wrogi jungler, scuttle…"
+                placeholder={
+                  isFill
+                    ? 'Laning phase, wave management, prio, roamy, granie weak-side…'
+                    : 'Pathing, pierwszy gank, gdzie był wrogi jungler, scuttle…'
+                }
                 value={d.earlyGameNotes}
                 onChange={(e) => set('earlyGameNotes', e.target.value)}
               />
@@ -290,7 +360,7 @@ export function GameLogger({ open, initial, lastChampion = 'Rengar', onClose, on
               <div className="label mb-1.5">Jeden wniosek na kolejną grę</div>
               <input
                 className="input border-sky-900/60"
-                placeholder="np. Invade tylko z prio na 2 liniach"
+                placeholder={isFill ? 'np. Na fillu graj bezpiecznie weak-side i nie oddawaj solo killi' : 'np. Invade tylko z prio na 2 liniach'}
                 value={d.takeaway}
                 onChange={(e) => set('takeaway', e.target.value)}
               />
